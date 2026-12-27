@@ -97,4 +97,239 @@
             <input id="doc-quota" type="number" required min="1" value="20" placeholder="Kuota"
               class="w-24 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
             <button id="doc-submit" type="submit"
-              class="flex-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-2 text-sm
+              class="flex-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-2 text-sm">
+              Simpan
+            </button>
+          </div>
+        </form>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs uppercase bg-slate-50 text-slate-500 border-b">
+              <tr>
+                <th class="py-2 px-3">Dokter</th>
+                <th class="py-2 px-3">Poliklinik</th>
+                <th class="py-2 px-3">Jadwal</th>
+                <th class="py-2 px-3">Kuota</th>
+                <th class="py-2 px-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="doc-tbody" class="divide-y"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { apiRequest, formatQueueNumber, setLoading, showAlert } from './js/api.js';
+
+    const alertBox = document.getElementById('alert-box');
+    const tabActive = document.getElementById('tab-active');
+    const tabArchived = document.getElementById('tab-archived');
+    const queueTitle = document.getElementById('queue-title');
+    const queueLoading = document.getElementById('queue-loading');
+    const queueTable = document.getElementById('queue-table');
+    const queueTbody = document.getElementById('queue-tbody');
+    const docTbody = document.getElementById('doc-tbody');
+
+    let showArchived = false;
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      try {
+        await apiRequest('auth.php?action=logout', { method: 'POST' });
+      } finally {
+        window.location.href = './login.html';
+      }
+    });
+
+    async function checkAdmin() {
+      try {
+        const me = await apiRequest('auth.php?action=me');
+        if (me.user.role !== 'admin') {
+          window.location.href = './index.html';
+        }
+      } catch {
+        window.location.href = './login.html';
+      }
+    }
+
+    function setTab(archived) {
+      showArchived = archived;
+      tabActive.className = `px-4 py-2 rounded-lg text-sm font-semibold ${!archived ? 'bg-[#0b2545] text-white' : 'bg-white border text-slate-700'}`;
+      tabArchived.className = `px-4 py-2 rounded-lg text-sm font-semibold ${archived ? 'bg-[#0b2545] text-white' : 'bg-white border text-slate-700'}`;
+      queueTitle.textContent = archived ? 'Arsip Pendaftaran (Soft Delete)' : 'Kelola Antrean Aktif';
+      loadQueues();
+    }
+
+    tabActive.addEventListener('click', () => setTab(false));
+    tabArchived.addEventListener('click', () => setTab(true));
+
+    async function loadQueues() {
+      queueLoading.classList.remove('hidden');
+      queueTable.classList.add('hidden');
+      try {
+        const res = await apiRequest(`queues.php${showArchived ? '?archived=1' : ''}`);
+        const rows = res.data || [];
+
+        if (!showArchived && res.summary) {
+          document.getElementById('stat-total').textContent = res.summary.total;
+          document.getElementById('stat-waiting').textContent = res.summary.waiting;
+          document.getElementById('stat-called').textContent = res.summary.called;
+          document.getElementById('stat-done').textContent = res.summary.done;
+        }
+
+        queueLoading.classList.add('hidden');
+        queueTable.classList.remove('hidden');
+
+        if (!rows.length) {
+          queueTbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-500">Tidak ada data.</td></tr>';
+          return;
+        }
+
+        queueTbody.innerHTML = rows.map((r) => `
+          <tr>
+            <td class="py-3 px-3 font-bold text-[#0b2545]">${formatQueueNumber(r.queue_number)}</td>
+            <td class="py-3 px-3">${r.patient_name}<div class="text-xs text-slate-500">${r.nik_or_rm}</div></td>
+            <td class="py-3 px-3">${r.doctor_name}<div class="text-xs text-slate-500">${r.polyclinic}</div></td>
+            <td class="py-3 px-3">${r.visit_date}</td>
+            <td class="py-3 px-3"><span class="text-xs font-medium uppercase">${r.status}</span></td>
+            <td class="py-3 px-3 text-right space-x-2">
+              ${showArchived
+                ? `<button data-restore="${r.id}" class="text-xs font-semibold text-emerald-700 hover:underline">Pulihkan</button>`
+                : `
+                  <button data-status="called" data-id="${r.id}" class="text-xs font-semibold text-blue-700 hover:underline">Panggil</button>
+                  <button data-status="done" data-id="${r.id}" class="text-xs font-semibold text-emerald-700 hover:underline">Selesai</button>
+                  <button data-archive="${r.id}" class="text-xs font-semibold text-red-600 hover:underline">Arsipkan</button>
+                `}
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        queueLoading.textContent = err.message;
+      }
+    }
+
+    queueTbody.addEventListener('click', async (e) => {
+      const statusBtn = e.target.closest('[data-status]');
+      if (statusBtn) {
+        try {
+          await apiRequest(`queues.php?id=${statusBtn.dataset.id}`, {
+            method: 'PUT',
+            body: { status: statusBtn.dataset.status },
+          });
+          showAlert(alertBox, `Status antrean diubah menjadi "${statusBtn.dataset.status}".`, 'success');
+          loadQueues();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+        return;
+      }
+
+      const archiveBtn = e.target.closest('[data-archive]');
+      if (archiveBtn) {
+        try {
+          await apiRequest(`queues.php?id=${archiveBtn.dataset.archive}`, { method: 'DELETE' });
+          showAlert(alertBox, 'Antrean dipindahkan ke arsip (soft delete).', 'success');
+          loadQueues();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+        return;
+      }
+
+      const restoreBtn = e.target.closest('[data-restore]');
+      if (restoreBtn) {
+        try {
+          await apiRequest(`queues.php?id=${restoreBtn.dataset.restore}`, { method: 'PATCH' });
+          showAlert(alertBox, 'Antrean berhasil dipulihkan dari arsip.', 'success');
+          loadQueues();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+    });
+
+    async function loadDoctors() {
+      try {
+        const res = await apiRequest('doctors.php');
+        const docs = res.data || [];
+        docTbody.innerHTML = docs.length
+          ? docs.map((d) => `
+            <tr>
+              <td class="py-2 px-3 font-medium">${d.name}</td>
+              <td class="py-2 px-3">${d.polyclinic}</td>
+              <td class="py-2 px-3">${d.schedule_day}</td>
+              <td class="py-2 px-3">${d.quota}</td>
+              <td class="py-2 px-3 text-right space-x-2">
+                <button data-edit-doc='${JSON.stringify(d).replace(/'/g, '&apos;')}' class="text-xs font-semibold text-blue-700 hover:underline">Edit</button>
+                <button data-del-doc="${d.id}" class="text-xs font-semibold text-red-600 hover:underline">Arsipkan</button>
+              </td>
+            </tr>
+          `).join('')
+          : '<tr><td colspan="5" class="py-4 text-center text-slate-500">Belum ada dokter.</td></tr>';
+      } catch (err) {
+        showAlert(alertBox, err.message);
+      }
+    }
+
+    docTbody.addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-edit-doc]');
+      if (editBtn) {
+        const d = JSON.parse(editBtn.dataset.editDoc);
+        document.getElementById('doc-id').value = d.id;
+        document.getElementById('doc-name').value = d.name;
+        document.getElementById('doc-poly').value = d.polyclinic;
+        document.getElementById('doc-schedule').value = d.schedule_day;
+        document.getElementById('doc-quota').value = d.quota;
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-del-doc]');
+      if (delBtn) {
+        if (!confirm('Arsipkan jadwal dokter ini?')) return;
+        try {
+          await apiRequest(`doctors.php?id=${delBtn.dataset.delDoc}`, { method: 'DELETE' });
+          showAlert(alertBox, 'Jadwal dokter diarsipkan (soft delete).', 'success');
+          loadDoctors();
+        } catch (err) {
+          showAlert(alertBox, err.message);
+        }
+      }
+    });
+
+    document.getElementById('doctor-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('doc-id').value;
+      const body = {
+        name: document.getElementById('doc-name').value.trim(),
+        polyclinic: document.getElementById('doc-poly').value.trim(),
+        schedule_day: document.getElementById('doc-schedule').value.trim(),
+        quota: Number(document.getElementById('doc-quota').value),
+      };
+      if (body.name.length < 3 || body.polyclinic.length < 3 || !body.schedule_day || body.quota < 1) {
+        return showAlert(alertBox, 'Lengkapi nama dokter, poli, jadwal, dan kuota (>= 1).');
+      }
+
+      const btn = document.getElementById('doc-submit');
+      setLoading(btn, null, true, '...');
+      try {
+        await apiRequest(id ? `doctors.php?id=${id}` : 'doctors.php', {
+          method: id ? 'PUT' : 'POST',
+          body,
+        });
+        document.getElementById('doctor-form').reset();
+        document.getElementById('doc-id').value = '';
+        showAlert(alertBox, id ? 'Jadwal dokter diperbarui.' : 'Jadwal dokter ditambahkan.', 'success');
+        loadDoctors();
+      } catch (err) {
+        showAlert(alertBox, err.message);
+      } finally {
+        setLoading(btn, null, false);
+      }
+    });
+
+    await checkAdmin();
+    await Promise.all([loadQueues(), loadDoctors()]);
+  </script>
+</body>
+</html>
