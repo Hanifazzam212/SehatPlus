@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — SehatPlus</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-800 flex items-center justify-center p-4">
+  <div class="w-full max-w-4xl bg-white rounded-2xl shadow-lg overflow-hidden grid md:grid-cols-2">
+    <div class="bg-[#0b2545] text-white p-8 flex flex-col justify-between">
+      <div>
+        <div class="text-xs uppercase tracking-widest text-blue-300 mb-2">Klinik Sehat Plus</div>
+        <h1 class="text-2xl font-bold leading-snug">Melayani Dengan Sepenuh Hati</h1>
+        <p class="text-sm text-blue-100 mt-3">
+          Akses pendaftaran online, jadwal dokter, dan nomor antrean real-time melalui browser.
+        </p>
+      </div>
+      <div class="text-xs text-blue-200 mt-8">
+        Admin seed: <span class="font-mono">ADMIN001</span>
+      </div>
+    </div>
+
+    <div class="p-8">
+      <div class="flex gap-2 mb-6 border-b pb-3">
+        <button id="tab-login" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold bg-[#0b2545] text-white">
+          Masuk
+        </button>
+        <button id="tab-register" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700">
+          Daftar Akun
+        </button>
+      </div>
+
+      <div id="alert-box" class="hidden"></div>
+      <div id="status-box" class="hidden text-xs text-slate-500 mb-3"></div>
+
+      <form id="login-form" class="space-y-4" novalidate>
+        <div>
+          <label class="block text-sm font-medium mb-1" for="login-nik">Nomor Rekam Medis / NIK</label>
+          <input id="login-nik" name="nik_or_rm" type="text" required minlength="5"
+            placeholder="Contoh: 3502010001 atau ADMIN001"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1" for="login-password">Password</label>
+          <input id="login-password" name="password" type="password" required minlength="6"
+            placeholder="Masukkan password"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <button id="login-btn" type="submit"
+          class="w-full rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 text-sm transition">
+          Masuk
+        </button>
+      </form>
+
+      <form id="register-form" class="space-y-4 hidden" novalidate>
+        <div>
+          <label class="block text-sm font-medium mb-1" for="reg-nik">Nomor Rekam Medis / NIK</label>
+          <input id="reg-nik" name="nik_or_rm" type="text" required minlength="5"
+            placeholder="Minimal 5 karakter"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1" for="reg-name">Nama Lengkap</label>
+          <input id="reg-name" name="name" type="text" required minlength="3"
+            placeholder="Nama sesuai identitas"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1" for="reg-password">Password</label>
+          <input id="reg-password" name="password" type="password" required minlength="6"
+            placeholder="Minimal 6 karakter"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600" />
+        </div>
+        <button id="register-btn" type="submit"
+          class="w-full rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 text-sm transition">
+          Daftar & Masuk
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    import { apiRequest, setLoading, showAlert } from './js/api.js';
+
+    const tabLogin = document.getElementById('tab-login');
+    const tabRegister = document.getElementById('tab-register');
+    const loginForm = document.getElementById('login-form');
+    const registerForm = document.getElementById('register-form');
+    const alertBox = document.getElementById('alert-box');
+    const statusBox = document.getElementById('status-box');
+
+    function switchTab(mode) {
+      alertBox.classList.add('hidden');
+      const isLogin = mode === 'login';
+      loginForm.classList.toggle('hidden', !isLogin);
+      registerForm.classList.toggle('hidden', isLogin);
+      tabLogin.className = `px-4 py-2 rounded-lg text-sm font-semibold ${isLogin ? 'bg-[#0b2545] text-white' : 'bg-slate-100 text-slate-700'}`;
+      tabRegister.className = `px-4 py-2 rounded-lg text-sm font-semibold ${!isLogin ? 'bg-[#0b2545] text-white' : 'bg-slate-100 text-slate-700'}`;
+    }
+
+    tabLogin.addEventListener('click', () => switchTab('login'));
+    tabRegister.addEventListener('click', () => switchTab('register'));
+
+    function redirectByRole(user) {
+      window.location.href = user?.role === 'admin' ? './admin.html' : './index.html';
+    }
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nik_or_rm = document.getElementById('login-nik').value.trim();
+      const password = document.getElementById('login-password').value;
+
+      if (nik_or_rm.length < 5 || password.length < 6) {
+        return showAlert(alertBox, 'NIK/No. RM minimal 5 karakter dan password minimal 6 karakter.');
+      }
+
+      const btn = document.getElementById('login-btn');
+      setLoading(btn, statusBox, true, 'Memverifikasi akun...');
+      try {
+        const res = await apiRequest('auth.php?action=login', {
+          method: 'POST',
+          body: { nik_or_rm, password },
+        });
+        showAlert(alertBox, 'Login berhasil, mengalihkan...', 'success');
+        redirectByRole(res.user);
+      } catch (err) {
+        showAlert(alertBox, err.message);
+      } finally {
+        setLoading(btn, statusBox, false);
+      }
+    });
+
+    registerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nik_or_rm = document.getElementById('reg-nik').value.trim();
+      const name = document.getElementById('reg-name').value.trim();
+      const password = document.getElementById('reg-password').value;
+
+      if (nik_or_rm.length < 5 || name.length < 3 || password.length < 6) {
+        return showAlert(alertBox, 'Lengkapi NIK/No. RM (min 5), nama (min 3), dan password (min 6).');
+      }
+
+      const btn = document.getElementById('register-btn');
+      setLoading(btn, statusBox, true, 'Mendaftarkan akun...');
+      try {
+        const res = await apiRequest('auth.php?action=register', {
+          method: 'POST',
+          body: { nik_or_rm, name, password },
+        });
+        showAlert(alertBox, 'Registrasi berhasil, mengalihkan...', 'success');
+        redirectByRole(res.user);
+      } catch (err) {
+        showAlert(alertBox, err.message);
+      } finally {
+        setLoading(btn, statusBox, false);
+      }
+    });
+  </script>
+</body>
+</html>
