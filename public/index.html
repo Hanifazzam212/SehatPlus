@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Pasien — SehatPlus</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-800">
+  <div class="min-h-screen flex flex-col md:flex-row">
+    <aside class="w-full md:w-64 bg-[#0b2545] text-white p-6 flex flex-col justify-between">
+      <div>
+        <div class="text-xl font-bold tracking-tight">SehatPlus</div>
+        <p class="text-xs text-blue-200 mt-1">Klinik Sehat Plus</p>
+        <nav class="mt-6 space-y-2 text-sm">
+          <a href="./index.html" class="block rounded-lg bg-blue-600 px-3 py-2 font-semibold">Dashboard</a>
+          <a href="./daftar.html" class="block rounded-lg hover:bg-white/10 px-3 py-2">Pendaftaran Online</a>
+          <a href="./admin.html" id="nav-admin" class="hidden block rounded-lg hover:bg-white/10 px-3 py-2">Dashboard Admin</a>
+        </nav>
+      </div>
+      <div class="mt-8 pt-4 border-t border-white/15">
+        <div id="sidebar-queue" class="text-xs text-blue-200 mb-3">Antrean aktif: -</div>
+        <button id="logout-btn" type="button"
+          class="w-full rounded-lg bg-white/10 hover:bg-white/20 px-3 py-2 text-sm font-medium transition">
+          Keluar
+        </button>
+      </div>
+    </aside>
+
+    <main class="flex-1 p-6 md:p-8 space-y-6">
+      <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <p class="text-xs uppercase tracking-wider text-slate-500">Selamat Datang</p>
+          <h1 id="greeting" class="text-2xl font-bold text-slate-900">Memuat profil...</h1>
+        </div>
+        <div id="weather-card" class="bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm shadow-sm">
+          <span class="text-slate-500">Memuat cuaca klinik...</span>
+        </div>
+      </header>
+
+      <div id="alert-box" class="hidden"></div>
+
+      <section class="bg-blue-50 border border-blue-200 rounded-2xl p-6">
+        <h2 class="text-lg font-bold text-[#0b2545]">Sehat lebih mudah, antrean lebih tertib!</h2>
+        <p class="text-sm text-slate-600 mt-1">
+          Pilih dokter, tentukan tanggal kunjungan, dan pantau nomor antrean tanpa menunggu lama di loket.
+        </p>
+      </section>
+
+      <section class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <a href="./daftar.html" class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm hover:border-blue-500 transition">
+          <div class="text-sm font-semibold text-blue-700">Pendaftaran Online</div>
+          <p class="text-xs text-slate-500 mt-1">Ambil nomor antrean & lihat riwayat kunjungan.</p>
+        </a>
+        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500">Nomor Antrean Terakhir Kamu</div>
+          <div id="my-queue" class="text-2xl font-bold text-[#0b2545] mt-1">-</div>
+        </div>
+        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500">Total Pendaftaran Aktif</div>
+          <div id="total-queues" class="text-2xl font-bold text-emerald-700 mt-1">-</div>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h2 class="text-base font-bold text-slate-900 mb-4">Jadwal Dokter Tersedia</h2>
+        <div id="doctors-loading" class="text-sm text-slate-500">Memuat jadwal dokter...</div>
+        <div id="doctors-list" class="grid sm:grid-cols-2 gap-4 hidden"></div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { apiRequest, formatQueueNumber, showAlert } from './js/api.js';
+
+    const alertBox = document.getElementById('alert-box');
+    const greeting = document.getElementById('greeting');
+    const weatherCard = document.getElementById('weather-card');
+    const doctorsLoading = document.getElementById('doctors-loading');
+    const doctorsList = document.getElementById('doctors-list');
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      try {
+        await apiRequest('auth.php?action=logout', { method: 'POST' });
+      } finally {
+        window.location.href = './login.html';
+      }
+    });
+
+    async function loadSession() {
+      try {
+        const me = await apiRequest('auth.php?action=me');
+        greeting.textContent = `Halo, ${me.user.name}!`;
+        if (me.user.role === 'admin') {
+          document.getElementById('nav-admin').classList.remove('hidden');
+        }
+      } catch {
+        window.location.href = './login.html';
+      }
+    }
+
+    async function loadWeather() {
+      try {
+        const res = await apiRequest('weather.php');
+        const temp = res.current?.temperature_2m;
+        weatherCard.innerHTML = `<span class="font-semibold text-[#0b2545]">Cuaca Klinik:</span> ${temp ?? '-'}°C <span class="text-xs text-slate-400">(${res.source})</span>`;
+      } catch (err) {
+        weatherCard.innerHTML = `<span class="text-red-600 text-xs">${err.message}</span>`;
+      }
+    }
+
+    async function loadDoctors() {
+      try {
+        const res = await apiRequest('doctors.php');
+        doctorsLoading.classList.add('hidden');
+        doctorsList.classList.remove('hidden');
+        if (!res.data?.length) {
+          doctorsList.innerHTML = '<p class="text-sm text-slate-500">Belum ada jadwal dokter aktif.</p>';
+          return;
+        }
+        doctorsList.innerHTML = res.data.map((d) => `
+          <div class="border border-slate-200 rounded-xl p-4">
+            <div class="font-semibold text-slate-900">${d.name}</div>
+            <div class="text-xs text-blue-700 font-medium mt-0.5">${d.polyclinic}</div>
+            <div class="text-xs text-slate-500 mt-2">Jadwal: ${d.schedule_day} · Kuota: ${d.quota}</div>
+          </div>
+        `).join('');
+      } catch (err) {
+        doctorsLoading.textContent = err.message;
+      }
+    }
+
+    async function loadQueuesSummary() {
+      try {
+        const res = await apiRequest('queues.php');
+        const rows = res.data || [];
+        document.getElementById('total-queues').textContent = String(res.summary?.total ?? rows.length);
+        const latest = rows[0];
+        document.getElementById('my-queue').textContent = latest ? formatQueueNumber(latest.queue_number) : 'Belum ada';
+        const current = res.summary?.current_queue;
+        document.getElementById('sidebar-queue').textContent = `Antrean aktif: ${current ? formatQueueNumber(current) : '-'}`;
+      } catch (err) {
+        showAlert(alertBox, err.message);
+      }
+    }
+
+    await loadSession();
+    await Promise.all([loadWeather(), loadDoctors(), loadQueuesSummary()]);
+  </script>
+</body>
+</html>
