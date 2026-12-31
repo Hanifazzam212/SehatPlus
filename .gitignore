@@ -1,0 +1,32 @@
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Composer dependencies
+/vendor/
+
+# Logs
+*.log
+logs/
+
+# Backup files
+*.bak
+*.backup
+*.backup_*
+*.backup_session
+*_backup.php
+*_backup_*.php
+*_aman.php
+*_sebelum_*.php
+
+# Local debugging and testing
+phpinfo.php
+tes.php
+test_mongodb.php
+
+# Temporary files
+*.tmp
+.DS_Store
+Thumbs.db
