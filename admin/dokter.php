@@ -297,6 +297,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             doctorRedirect();
         }
 
+        // PULIHKAN DOKTER
+        elseif ($action === 'restore') {
+
+            $id = $_POST['id'] ?? '';
+
+            if (!doctorValidId($id)) {
+                throw new Exception('ID dokter tidak valid.');
+            }
+
+            $filter = [
+                '_id' => new MongoDB\BSON\ObjectId($id),
+                'is_deleted' => true
+            ];
+
+            $deleted = $doctors->findOne($filter);
+
+            if (!$deleted) {
+                throw new Exception('Data dokter terhapus tidak ditemukan.');
+            }
+
+            // Cegah email ganda
+            $sameEmail = $doctors->countDocuments([
+                'email' => $deleted->email,
+                'is_deleted' => ['$ne' => true]
+            ]);
+
+            if ($sameEmail > 0) {
+                throw new Exception('Email sudah dipakai dokter lain.');
+            }
+
+            $doctors->updateOne($filter, [
+                '$set' => ['is_deleted' => false, 'deleted_at' => null]
+            ]);
+
+            $_SESSION['doctor_message'] = 'Dokter berhasil dipulihkan.';
+
+            doctorRedirect();
+        }
+
         else {
             throw new Exception('Aksi tidak dikenal.');
         }
@@ -400,6 +439,11 @@ if (isset($_GET['edit']) && is_string($_GET['edit'])) {
         ]);
     }
 }
+
+$deletedList = $doctors->find(
+    ['is_deleted' => true],
+    ['sort' => ['deleted_at' => -1]]
+)->toArray();
 
 $activeDoctors = $doctors->countDocuments([
     'status' => 'aktif',
@@ -1044,6 +1088,30 @@ $startNumber = $skip + 1;
 
                 <?php endif; ?>
 
+            </div>
+
+            <!-- DOKTER TERHAPUS -->
+            <div class="panel">
+                <h2>Dokter Terhapus</h2>
+
+                <?php if (empty($deletedList)): ?>
+                    <p class="muted">Belum ada dokter yang dihapus.</p>
+                <?php endif; ?>
+
+                <?php foreach ($deletedList as $item): ?>
+                    <div class="doctor-actions" style="margin-bottom:10px;">
+                        <span>
+                            <?= doctorE($item->name ?? '-') ?>
+                            (<?= doctorE($item->specialization ?? '-') ?>)
+                        </span>
+                        <form method="POST">
+                            <input type="hidden" name="csrf_token" value="<?= doctorE($csrf) ?>">
+                            <input type="hidden" name="action" value="restore">
+                            <input type="hidden" name="id" value="<?= doctorE((string)$item->_id) ?>">
+                            <button type="submit">Pulihkan</button>
+                        </form>
+                    </div>
+                <?php endforeach; ?>
             </div>
 
         </div>
