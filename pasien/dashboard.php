@@ -37,6 +37,18 @@ try {
     die('Data pasien gagal dimuat. Silakan coba kembali.');
 }
 
+// Ambil dokter aktif yang belum dihapus
+$doctorList = [];
+
+try {
+    $doctorList = $db->selectCollection('doctors')->find(
+        ['status' => 'aktif', 'is_deleted' => ['$ne' => true]],
+        ['sort' => ['name' => 1]]
+    )->toArray();
+} catch (Throwable $e) {
+    error_log('Jadwal dokter error: ' . $e->getMessage());
+}
+
 $pageTitle = 'Dashboard Pasien';
 $active = 'dashboard';
 $role = 'pasien';
@@ -131,6 +143,30 @@ $safeMRN = htmlspecialchars($medicalRecordNumber, ENT_QUOTES, 'UTF-8');
                     <span class="card-arrow">→</span>
                 </a>
 
+            </div>
+
+            <div class="section-heading">
+                <div>
+                    <h2>Jadwal Dokter</h2>
+                    <p class="muted">Dokter yang sedang aktif.</p>
+                </div>
+            </div>
+
+            <div class="feature-grid">
+                <?php if (empty($doctorList)): ?>
+                    <p class="muted">Belum ada dokter yang tersedia.</p>
+                <?php endif; ?>
+
+                <?php foreach ($doctorList as $doctor): ?>
+                    <div class="feature-card">
+                        <span class="feature-icon blue">✚</span>
+                        <div>
+                            <h3><?= htmlspecialchars($doctor->name ?? '-', ENT_QUOTES, 'UTF-8') ?></h3>
+                            <p><?= htmlspecialchars($doctor->specialization ?? '-', ENT_QUOTES, 'UTF-8') ?> • <?= htmlspecialchars($doctor->clinic ?? '-', ENT_QUOTES, 'UTF-8') ?></p>
+                            <p><?= htmlspecialchars(($doctor->schedule ?? '') ?: 'Jadwal belum diisi', ENT_QUOTES, 'UTF-8') ?></p>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
             </div>
 
             <div class="info-panel">
