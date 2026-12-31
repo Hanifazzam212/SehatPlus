@@ -43,6 +43,11 @@ function doctorValidateInput($data) {
     $clinic = trim($data['clinic']);
     $phone = trim($data['phone']);
     $email = strtolower(trim($data['email']));
+    $schedule = trim($data['schedule']);
+
+    if (strlen($schedule) > 100) {
+        throw new Exception('Jadwal praktik terlalu panjang.');
+    }
 
     if (
         $name === '' ||
@@ -81,7 +86,8 @@ function doctorValidateInput($data) {
         'specialization' => $specialization,
         'clinic' => $clinic,
         'phone' => $phone,
-        'email' => $email
+        'email' => $email,
+        'schedule' => $schedule
     ];
 }
 
@@ -112,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $rawData = [];
 
             foreach (
-                ['name', 'specialization', 'clinic', 'phone', 'email']
+                ['name', 'specialization', 'clinic', 'phone', 'email', 'schedule']
                 as $field
             ) {
                 $rawData[$field] = $_POST[$field] ?? '';
@@ -139,6 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'clinic' => $data['clinic'],
                 'phone' => $data['phone'],
                 'email' => $data['email'],
+                'schedule' => $data['schedule'],
                 'status' => 'aktif',
                 'is_deleted' => false,
                 'deleted_at' => null,
@@ -163,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $rawData = [];
 
             foreach (
-                ['name', 'specialization', 'clinic', 'phone', 'email']
+                ['name', 'specialization', 'clinic', 'phone', 'email', 'schedule']
                 as $field
             ) {
                 $rawData[$field] = $_POST[$field] ?? '';
@@ -197,7 +204,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'specialization' => $data['specialization'],
                         'clinic' => $data['clinic'],
                         'phone' => $data['phone'],
-                        'email' => $data['email']
+                        'email' => $data['email'],
+                        'schedule' => $data['schedule']
                     ]
                 ]
             );
@@ -844,6 +852,18 @@ $startNumber = $skip + 1;
                                 required
                                 value="<?= doctorE($editDoctor->email ?? '') ?>"
                                 placeholder="dokter@email.com"
+                            >
+                        </div>
+
+                        <div>
+                            <label for="schedule">Jadwal Praktik</label>
+                            <input
+                                type="text"
+                                id="schedule"
+                                name="schedule"
+                                maxlength="100"
+                                value="<?= doctorE($editDoctor->schedule ?? '') ?>"
+                                placeholder="Senin-Jumat, 08.00-12.00"
                             >
                         </div>
 
